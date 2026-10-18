@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="robots" content="noindex" />
+    <title>Oaktree Anglican — website prototype</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Work+Sans:wght@400;700&display=swap" rel="stylesheet" />
+    <style>
+      *, ::before, ::after { box-sizing: border-box; }
+      html, body { margin: 0; background: #F7F5F0; }
+      body {
+        min-height: 100vh;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 48px 24px;
+        color: #302f2b;
+        font-family: "Work Sans", system-ui, sans-serif;
+      }
+      main { width: min(100%, 560px); }
+      .eyebrow {
+        margin: 0 0 8px;
+        color: #3b473f;
+        font-size: 18px;
+        font-weight: 700;
+        line-height: 23px;
+      }
+      h1 {
+        margin: 0;
+        color: #3b473f;
+        font-size: 32px;
+        font-weight: 700;
+        line-height: 40px;
+        letter-spacing: -1px;
+      }
+      p {
+        margin: 16px 0 0;
+        max-width: 36em;
+        font-size: 18px;
+        font-weight: 400;
+        line-height: 29px;
+      }
+      nav {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 12px;
+        margin-top: 32px;
+      }
+      a {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-height: 48px;
+        padding: 8px 32px;
+        color: #302f2b;
+        font-size: 16px;
+        font-weight: 700;
+        line-height: 19px;
+        text-decoration: none;
+      }
+      a:focus-visible {
+        outline: 2px solid #00291B;
+        outline-offset: 2px;
+      }
+      .home { background: #D8ED4C; }
+      .new { background: #c8e3dc; border-radius: 24px; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <p class="eyebrow">2027 website prototype</p>
+      <h1>Oaktree Anglican</h1>
+      <p>Two pages for review. Each one changes layout between phone and desktop.</p>
+      <nav>
+        <a class="home" href="oaktree-2027-prototype.html">Home</a>
+        <a class="new" href="im-new.html">I'm New</a>
+      </nav>
+    </main>
+  </body>
+</html>
