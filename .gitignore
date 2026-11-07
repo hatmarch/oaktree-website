@@ -1,0 +1,13 @@
+# Obsidian workspace & cache (prevents merge conflicts between desktop & iPad)
+.obsidian/workspace.json
+.obsidian/workspace-mobile.json
+.obsidian/workspaces.json
+.obsidian/cache
+
+# Trash folder (optional, keeps repo clean)
+.trash/
+
+# Operating System files (macOS, Windows, iOS)
+.DS_Store
+Thumbs.db
+desktop.ini
