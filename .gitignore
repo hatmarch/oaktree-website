@@ -1,8 +1,8 @@
 # Obsidian workspace & cache (prevents merge conflicts between desktop & iPad)
-.obsidian/workspace.json
-.obsidian/workspace-mobile.json
-.obsidian/workspaces.json
-.obsidian/cache
+**/.obsidian/workspace.json
+**/.obsidian/workspace-mobile.json
+**/.obsidian/workspaces.json
+**/.obsidian/cache
 
 # Trash folder (optional, keeps repo clean)
 .trash/
