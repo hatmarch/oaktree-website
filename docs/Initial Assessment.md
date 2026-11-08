@@ -1,14 +1,4 @@
-## Remaining Questions
 
-- [ ] What are all the different user flows that are associated with the wordpress site?
-	- [ ] Seems well beyond just hosting the public site which Joe is redesigning
-- [ ] Where is the "source code" for the website?  Is there any?
-	- [ ] Or is it all WP CMS?
-- [ ] What do we currently spend on hosting
-	- [ ] WP
-	- [ ] Host Gator
-- [ ] Who does monthly maintenance?
-	- [ ] Is this "One Big Idea" (from the users section)
 ## Hosting
 
 Provided by hostgator
