@@ -37,12 +37,12 @@ HostGator pre-installs a proprietary **HostGator Plugin** directly inside your W
 ### Domains
 
 Seem to be managed by "hostgator"
-![[Pasted image 20261018143838.png]]
+![[images/Pasted image 20261018143838.png]]
 
 ### Disk Space
 
 Most disk space is under the public folder, almost 38 GB worth!
-![[Pasted image 20261018143754.png]]
+![[images/Pasted image 20261018143754.png]]
 **The Web Root (`public_html/`):** In a cPanel hosting environment, `public_html` is the main public folder where your website lives. If you are running WordPress, this folder contains all your core system files, themes, plugins, and—most importantly—your **media library** (`wp-content/uploads`).
 
 #### Space usage highlights
@@ -50,7 +50,7 @@ Most disk space is under the public folder, almost 38 GB worth!
 - Many different domains
 - Seems to have uploads per year, per month
 	- includes sermons, fliers, minutes, all sorts of administrative material
-	- ![[Pasted image 20261018145651.png]]
+	- ![[images/Pasted image 20261018145651.png]]
 
 ### Billing
 
@@ -59,7 +59,7 @@ Billing is separate from the (WP) Admin cPanel.
 ## WordPress
 
 This is more complicated than expected
-![[Pasted image 20261018150453.png]]
+![[images/Pasted image 20261018150453.png]]
 
 ### Updating Content & Content Sections
 
@@ -71,7 +71,7 @@ This is more complicated than expected
     
 - **Form Inquiries:** Review submitted messages under the **Contact** section.
 
-![[Pasted image 20261018150638.png]]
+![[images/Pasted image 20261018150638.png]]
 ### Users
 
-![[Pasted image 20261018150117.png]]
+![[images/Pasted image 20261018150117.png]]

@@ -21,7 +21,7 @@ To avoid DNS interruption during the 5-day registrar transfer window, decouple y
 
 The **Transfer Domains** section in the Cloudflare dashboard is a dedicated wizard designed to safely bring an existing domain over to Cloudflare Registrar while preventing accidental website downtime.
 
-[[]]![[Pasted image 20261116153706.png]]
+[[]]![[images/Pasted image 20261116153706.png]]
 
 ---
 
