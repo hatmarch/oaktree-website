@@ -11,3 +11,10 @@
 .DS_Store
 Thumbs.db
 desktop.ini
+
+# Node dependencies
+node_modules/
+.env
+
+# Wrangler local state
+.wrangler/
