@@ -110,7 +110,7 @@ Instead of polling Google APIs on every visitor request, editors trigger a webho
 4. Click **Save script properties**.
 
 ### Keeping `Code.gs` in this repo
-The script can live in version control and be pushed to the bound project with [clasp](https://github.com/google/clasp) (Google's official Apps Script CLI): install it, run `clasp login`, create a `.clasp.json` pointing at the spreadsheet-bound script ID, keep `Code.gs` in e.g. `apps-script/`, and deploy with `clasp push`. The secret stays in Script Properties (not in git); clasp does not manage those — set them once manually or via the Apps Script API.
+The script can live in version control and be pushed to the bound project with [clasp](https://github.com/google/clasp) (Google's official Apps Script CLI): install it, run `clasp login`, create a `.clasp.json` pointing at the spreadsheet-bound script ID, keep `Code.gs` in `apps-script/` (see [apps-script/README.md](../apps-script/README.md) for the full setup), and deploy with `clasp push`. The secret stays in Script Properties (not in git); clasp does not manage those — set them once manually or via the Apps Script API.
 
 ### Apps Script Code (`Code.gs`)
 Paste the following into the Apps Script editor:
