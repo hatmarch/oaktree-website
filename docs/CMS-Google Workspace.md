@@ -93,6 +93,7 @@ This guide outlines how to use **Google Sheets** and **Google Docs** as a headle
    npx wrangler secret put GOOGLE_PRIVATE_KEY
    npx wrangler secret put GOOGLE_SHEET_ID
    ```
+4. For local development, create a gitignored `.dev.vars` file in the repo root with the same four keys (the private key as a single line with literal `\n` separators) and run `npx wrangler types` to regenerate env types. Never commit this file — it is ignored by `.gitignore`, but double-check before staging anything.
 
 ---
 
@@ -107,6 +108,9 @@ Instead of polling Google APIs on every visitor request, editors trigger a webho
    - **Property:** `REVALIDATE_SECRET`
    - **Value:** *(Paste the exact same random string stored in Cloudflare)*
 4. Click **Save script properties**.
+
+### Keeping `Code.gs` in this repo
+The script can live in version control and be pushed to the bound project with [clasp](https://github.com/google/clasp) (Google's official Apps Script CLI): install it, run `clasp login`, create a `.clasp.json` pointing at the spreadsheet-bound script ID, keep `Code.gs` in e.g. `apps-script/`, and deploy with `clasp push`. The secret stays in Script Properties (not in git); clasp does not manage those — set them once manually or via the Apps Script API.
 
 ### Apps Script Code (`Code.gs`)
 Paste the following into the Apps Script editor:
@@ -147,9 +151,15 @@ function publishToCloudflare() {
     });
 
     if (response.getResponseCode() === 200) {
-      ui.alert('Success! Website cache has been updated.');
+      const data = JSON.parse(response.getContentText());
+      ui.alert('Success! Website cache updated — ' + data.count + ' event(s) published.');
     } else {
-      ui.alert('Failed (' + response.getResponseCode() + '): ' + response.getContentText());
+      let message = response.getContentText();
+      try {
+        const err = JSON.parse(message).error;
+        if (err && err.code) message = err.code + ': ' + err.message;
+      } catch (e) {} // non-JSON body — show raw text
+      ui.alert('Failed (' + response.getResponseCode() + '): ' + message);
     }
   } catch (error) {
     ui.alert('Network Error: ' + error.toString());
@@ -161,202 +171,26 @@ function publishToCloudflare() {
 
 ## 4. Cloudflare Worker Implementation (`src/index.ts`)
 
-Because Cloudflare Workers run in V8 isolates, use the standard Web Crypto API (`crypto.subtle`) to sign a JWT and exchange it for a Google OAuth 2.0 access token.
+The worker is implemented in `src/index.ts` and uses the generated global `Env` from `worker-configuration.d.ts` (run `npx wrangler types` after changing `wrangler.toml` or `.dev.vars`). Key behaviors:
 
-```typescript
-export interface Env {
-  CMS_KV: KVNamespace;
-  REVALIDATE_SECRET: string;
-  GOOGLE_CLIENT_EMAIL: string;
-  GOOGLE_PRIVATE_KEY: string;
-  GOOGLE_SHEET_ID: string;
-}
+- **Header-name column mapping** — columns are matched by header name, not position. Column names and their meanings live in `src/columns.ts` (one constant per column with a comment explaining what it holds); unknown headers are ignored and the range is built dynamically from the sheet's grid properties, so reordering or adding columns does not break parsing. Required columns (`Title`, `Status`) abort with a clear error if missing.
+- **Structured errors** — every failure returns JSON of the shape `{ "error": { "code": "...", "message": "..." } }` so the publish script can distinguish problems at a glance:
+  - `UNAUTHORIZED` (401) — bad bearer token
+  - `MISSING_REQUIRED_COLUMN` / `EMPTY_SHEET` / `NO_SHEETS_FOUND` (400) — sheet schema/config problem; the message names the missing column(s)
+  - `GOOGLE_AUTH_FAILED` / `SHEETS_API_ERROR` (502) — Google-side failure (bad key, API disabled, permission denied)
+  - `INTERNAL_ERROR` (500) — anything unexpected
+- **Filtering** — only rows with `Status === 'published'` and a non-empty title are served; the internal status field is stripped from the public payload. Empty cells are omitted from event objects, so consumers should use optional chaining.
+- **Endpoints** — `POST /revalidate` (protected by `REVALIDATE_SECRET`) fetches the sheet, writes compiled events to KV under the key `events`; `GET /posts` serves that JSON publicly with CORS enabled. Static assets in `public/` are served first and fall through to the worker for unmatched paths.
+- **Google auth** — signs a JWT (RS256) via Web Crypto and exchanges it for an access token scoped to `spreadsheets.readonly`; no Docs API is used anymore since this sheet has no document references.
 
-export default {
-  async fetch(request: Request, env: Env): Promise<Response> {
-    const url = new URL(request.url);
-
-    // 1. Protected Webhook Endpoint (Triggered by Google Apps Script)
-    if (url.pathname === '/revalidate' && request.method === 'POST') {
-      const authHeader = request.headers.get('Authorization');
-      if (authHeader !== `Bearer ${env.REVALIDATE_SECRET}`) {
-        return new Response('Unauthorized', { status: 401 });
-      }
-
-      try {
-        const accessToken = await getGoogleAccessToken(
-          env.GOOGLE_CLIENT_EMAIL,
-          env.GOOGLE_PRIVATE_KEY
-        );
-
-        const posts = await fetchAndCompileContent(accessToken, env.GOOGLE_SHEET_ID);
-        await env.CMS_KV.put('published_posts', JSON.stringify(posts));
-
-        return new Response(JSON.stringify({ revalidated: true, count: posts.length }), {
-          status: 200,
-          headers: { 'Content-Type': 'application/json' },
-        });
-      } catch (err: any) {
-        return new Response(JSON.stringify({ error: err.message }), { status: 500 });
-      }
-    }
-
-    // 2. Public Read Endpoint (Served directly from Cloudflare KV)
-    if (url.pathname === '/posts' && request.method === 'GET') {
-      const cached = await env.CMS_KV.get('published_posts');
-      return new Response(cached || '[]', {
-        status: 200,
-        headers: {
-          'Content-Type': 'application/json',
-          'Access-Control-Allow-Origin': '*',
-        },
-      });
-    }
-
-    return new Response('Not Found', { status: 404 });
-  },
-};
-
-// --- Google OAuth2 Service Account JWT Helper ---
-
-async function getGoogleAccessToken(clientEmail: string, privateKeyPem: string): Promise<string> {
-  const now = Math.floor(Date.now() / 1000);
-  const header = { alg: 'RS256', typ: 'JWT' };
-  const claimSet = {
-    iss: clientEmail,
-    scope: 'https://www.googleapis.com/auth/spreadsheets.readonly https://www.googleapis.com/auth/documents.readonly',
-    aud: 'https://oauth2.googleapis.com/token',
-    exp: now + 3600,
-    iat: now,
-  };
-
-  const encodedHeader = base64UrlEncode(JSON.stringify(header));
-  const encodedClaimSet = base64UrlEncode(JSON.stringify(claimSet));
-  const unsignedToken = `${encodedHeader}.${encodedClaimSet}`;
-
-  const cryptoKey = await importPrivateKey(privateKeyPem);
-  const signature = await crypto.subtle.sign(
-    'RSASSA-PKCS1-v1_5',
-    cryptoKey,
-    new TextEncoder().encode(unsignedToken)
-  );
-
-  const signedJwt = `${unsignedToken}.${base64UrlEncode(signature)}`;
-
-  const tokenResponse = await fetch('https://oauth2.googleapis.com/token', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams({
-      grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer',
-      assertion: signedJwt,
-    }),
-  });
-
-  const tokenData: any = await tokenResponse.json();
-  if (!tokenData.access_token) {
-    throw new Error('Failed to obtain Google access token');
-  }
-  return tokenData.access_token;
-}
-
-async function importPrivateKey(pem: string): Promise<CryptoKey> {
-  const cleanPem = pem
-    .replace(/\\n/g, '\n')
-    .replace('-----BEGIN PRIVATE KEY-----', '')
-    .replace('-----END PRIVATE KEY-----', '')
-    .replace(/\s+/g, '');
-
-  const binaryDer = Uint8Array.from(atob(cleanPem), (c) => c.charCodeAt(0));
-  return crypto.subtle.importKey(
-    'pkcs8',
-    binaryDer.buffer,
-    { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' },
-    false,
-    ['sign']
-  );
-}
-
-function base64UrlEncode(input: string | ArrayBuffer): string {
-  const bytes = typeof input === 'string' ? new TextEncoder().encode(input) : new Uint8Array(input);
-  let binary = '';
-  for (let i = 0; i < bytes.byteLength; i++) {
-    binary += String.fromCharCode(bytes[i]);
-  }
-  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-}
-
-// --- Content Fetching & Parsing ---
-
-async function fetchAndCompileContent(accessToken: string, sheetId: string) {
-  const sheetUrl = `https://sheets.googleapis.com/v4/spreadsheets/${sheetId}/values/Sheet1!A1:E100`;
-  const sheetRes = await fetch(sheetUrl, {
-    headers: { Authorization: `Bearer ${accessToken}` },
-  });
-  const sheetJson: any = await sheetRes.json();
-  const rows: string[][] = sheetJson.values || [];
-
-  // Assumes Row 1 headers: [Title, Slug, Status, PublishDate, DocId]
-  const [, ...dataRows] = rows;
-  const publishedPosts = [];
-
-  for (const row of dataRows) {
-    const [title, slug, status, publishDate, docId] = row;
-    if (status?.toLowerCase() !== 'published' || !docId) continue;
-
-    const docUrl = `https://docs.googleapis.com/v1/documents/${docId}`;
-    const docRes = await fetch(docUrl, {
-      headers: { Authorization: `Bearer ${accessToken}` },
-    });
-    const docJson: any = await docRes.json();
-
-    publishedPosts.push({
-      title,
-      slug,
-      publishDate,
-      html: parseGoogleDocToHtml(docJson),
-    });
-  }
-
-  return publishedPosts;
-}
-
-function parseGoogleDocToHtml(doc: any): string {
-  const content = doc.body?.content || [];
-  let html = '';
-
-  for (const element of content) {
-    if (!element.paragraph) continue;
-
-    const style = element.paragraph.paragraphStyle?.namedStyleType || 'NORMAL_TEXT';
-    const text = (element.paragraph.elements || [])
-      .map((el: any) => el.textRun?.content || '')
-      .join('')
-      .trim();
-
-    if (!text) continue;
-
-    if (style === 'HEADING_1') html += `<h1>${escapeHtml(text)}</h1>\n`;
-    else if (style === 'HEADING_2') html += `<h2>${escapeHtml(text)}</h2>\n`;
-    else if (style === 'HEADING_3') html += `<h3>${escapeHtml(text)}</h3>\n`;
-    else html += `<p>${escapeHtml(text)}</p>\n`;
-  }
-
-  return html;
-}
-
-function escapeHtml(str: string): string {
-  return str
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
-}
-```
+The full source of truth is the repo: `src/index.ts` + `src/columns.ts`. Do not paste a stale copy into docs — update the code and regenerate types instead.
 
 ---
 
 ## 5. Production Best Practices & Gotchas
 
+- **Sheets API disabled / permission denied (502):** enable the Google Sheets API in the project that owns your service account, and confirm the sheet itself is shared with the exact `GOOGLE_CLIENT_EMAIL` from your env (Viewer access). The worker now fails loudly on these instead of silently returning zero events.
+- **Tab name:** do not hardcode a tab title — the worker looks up the first sheet's actual title via metadata and quotes it in the range. If you add sheets, only the first is read.
 - **Expiring Image URLs:** Embedded images returned by the Google Docs API use temporary Google CDN links that expire quickly. Host images in **Cloudflare R2** (or another public object store) and reference those URLs, or have your Worker download embedded images into R2 during `/revalidate`.
 - **Draft Isolation:** Always enforce `status === 'published'` inside the Cloudflare Worker before writing to KV so unpublished rows never leak to your public API.
 - **Zero-Code KV Alternative:** If you prefer not to maintain a `/revalidate` route in your Worker, Apps Script can write directly to Cloudflare's KV REST API (`PUT /accounts/{account_id}/storage/kv/namespaces/{namespace_id}/values/{key_name}`) using a Cloudflare API Token with `Workers KV Storage:Edit` permissions stored in Script Properties.
