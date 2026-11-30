@@ -18,3 +18,8 @@ node_modules/
 
 # Wrangler local state
 .wrangler/
+
+# Cloudflare secrets (for local execution)
+.dev.vars
+# Preview env (URL + token for /revalidate_preview) — never commit
+.preview.env
