@@ -36,6 +36,31 @@ npm run dev
 ```
 *Open the provided URL (usually `http://localhost:8787`) in your browser to preview your site. The CMS worker serves published events at `GET /posts` and revalidates from Google Sheets via `POST /revalidate` (requires the bearer token from `REVALIDATE_SECRET`).*
 
+### Preview Environments (Workers Builds)
+Non-production branches deploy as isolated Previews: separate URL, and a separate KV namespace via the `previews` block in `wrangler.toml`. Previews do not inherit production settings — they use the `previews` block from your branch as source of truth.
+
+**Plain vars** (e.g. `IS_PREVIEW=true`, which enables the preview-only endpoint) live in `[previews.vars]` in `wrangler.toml` — committed to the repo, never secrets. Production must not have this set; without it, `/revalidate_preview` returns 404 everywhere.
+
+**Secrets** (e.g. `GOOGLE_SHEET_ID` pointing at a preview Google Sheet copy, plus `REVALIDATE_SECRET` / `GOOGLE_CLIENT_EMAIL` / `GOOGLE_PRIVATE_KEY` as needed) cannot go in the TOML — they are set with wrangler and never committed:
+```bash
+# Base config — applies to all previews created from branches off main
+npx wrangler preview base-config secret put GOOGLE_SHEET_ID
+npx wrangler preview base-config secret list   # names only, never values
+
+# Per-preview (one branch only) — defaults to current git branch
+npx wrangler preview secret put GOOGLE_SHEET_ID --name mhilde/whats-on
+npx wrangler preview secret list --name mhilde/whats-on
+```
+Each `put` prompts for the value interactively. Use base config for isolation across all PRs; use per-preview only to override one branch. You can also manage these in Workers & Pages → your worker → Builds (previews base config) or via the API. The preview sheet must be shared with the service account email — that step is manual and outside Cloudflare.
+
+Then repopulate the preview KV cache from whatever sheet is configured:
+```bash
+PREVIEW_URL=https://<preview>.workers.dev npm run revalidate
+# or pass it directly:  npm run revalidate -- https://<preview>.workers.dev
+# or put PREVIEW_URL in a gitignored .preview.env and just run: npm run revalidate
+```
+This calls `GET|POST /revalidate_preview`, which exists only in preview deployments (404 otherwise) and needs no bearer token. The preview URL is printed by the Workers Builds action on each PR — paste it into `.preview.env` once per deploy if you want to skip typing it.
+
 ### 2. Deploying to Production
 ```bash
 npm run deploy

@@ -24,32 +24,23 @@ export default {
         });
       }
 
-      try {
-        const accessToken = await getGoogleAccessToken(
-          env.GOOGLE_CLIENT_EMAIL,
-          env.GOOGLE_PRIVATE_KEY
-        );
+      return await revalidate(env);
+    }
 
-        const events = await fetchAndCompileContent(accessToken, env.GOOGLE_SHEET_ID);
-        await env.CMS_KV.put('events', JSON.stringify(events));
-
-        return new Response(JSON.stringify({ revalidated: true, count: events.length }), {
-          status: 200,
-          headers: { 'Content-Type': 'application/json' },
-        });
-      } catch (err: any) {
-        const code = typeof err?.code === 'string' ? err.code : 'INTERNAL_ERROR';
-        const status = code === 'SHEETS_API_ERROR' || code === 'GOOGLE_AUTH_FAILED' ? 502
-                     : code === 'INTERNAL_ERROR' ? 500
-                     : 400;
-        return new Response(JSON.stringify({ error: { code, message: String(err?.message ?? err) } }), {
-          status,
+    // 2. Preview-only endpoint (no auth — preview deployments are throwaway and isolated)
+    if (url.pathname === '/revalidate_preview' && (request.method === 'POST' || request.method === 'GET')) {
+      // Only available in preview deployments: IS_PREVIEW is set in the previews base config, never in production
+      if ((env as { IS_PREVIEW?: string }).IS_PREVIEW !== 'true') {
+        return new Response(JSON.stringify({ error: { code: 'NOT_FOUND', message: 'Not Found' } }), {
+          status: 404,
           headers: { 'Content-Type': 'application/json' },
         });
       }
+
+      return await revalidate(env);
     }
 
-    // 2. Public Read Endpoint (Served directly from Cloudflare KV)
+    // 3. Public Read Endpoint (Served directly from Cloudflare KV)
     if (url.pathname === '/posts' && request.method === 'GET') {
       const cached = await env.CMS_KV.get('events');
       return new Response(cached || '[]', {
@@ -68,6 +59,32 @@ export default {
     });
   },
 };
+
+async function revalidate(env: Env): Promise<Response> {
+  try {
+    const accessToken = await getGoogleAccessToken(
+      env.GOOGLE_CLIENT_EMAIL,
+      env.GOOGLE_PRIVATE_KEY
+    );
+
+    const events = await fetchAndCompileContent(accessToken, env.GOOGLE_SHEET_ID);
+    await env.CMS_KV.put('events', JSON.stringify(events));
+
+    return new Response(JSON.stringify({ revalidated: true, count: events.length }), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' },
+    });
+  } catch (err: any) {
+    const code = typeof err?.code === 'string' ? err.code : 'INTERNAL_ERROR';
+    const status = code === 'SHEETS_API_ERROR' || code === 'GOOGLE_AUTH_FAILED' ? 502
+                 : code === 'INTERNAL_ERROR' ? 500
+                 : 400;
+    return new Response(JSON.stringify({ error: { code, message: String(err?.message ?? err) } }), {
+      status,
+      headers: { 'Content-Type': 'application/json' },
+    });
+  }
+}
 
 // --- Google OAuth2 Service Account JWT Helper ---
 
