@@ -8,3 +8,7 @@ directory = "public"
 [[kv_namespaces]]
 binding = "CMS_KV"
 id = "14987dca18914b44b2e1696481065784"
+
+[[previews.kv_namespaces]]
+binding = "CMS_KV"
+id = "5c6075e91c7e419baeb0fef630dd1d7a"
