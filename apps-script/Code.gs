@@ -35,7 +35,7 @@ function publishToCloudflare() {
 
     if (response.getResponseCode() === 200) {
       const data = JSON.parse(response.getContentText());
-      ui.alert('Success! Website cache updated — ' + data.count + ' event(s) published.');
+      ui.alert('Success! Website events listing updated — ' + data.count + ' event(s) published.');
     } else {
       let message = response.getContentText();
       try {
