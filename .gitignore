@@ -21,3 +21,5 @@ node_modules/
 
 # Cloudflare secrets (for local execution)
 .dev.vars
+# Preview env (URL + token for /revalidate_preview) — never commit
+.preview.env
